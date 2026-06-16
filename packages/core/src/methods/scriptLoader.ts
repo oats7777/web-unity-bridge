@@ -1,6 +1,7 @@
 import { LOAD_STATUS } from '@/config/unity-loader-status';
 import type { UnityLoaderStatus } from '@/config/unity-loader-status';
 import { Observable } from '@/methods/observable';
+import { acquireLoader, releaseLoader } from '@/methods/registry';
 import type { UnityConfig } from '@/types/unity-config';
 
 class ScriptLoaderMethod extends Observable<UnityLoaderStatus> {
@@ -50,6 +51,10 @@ class ScriptLoaderMethod extends Observable<UnityLoaderStatus> {
       return;
     }
 
+    // Count this instance's use of the loader so a shared <script> is only
+    // removed once the last instance unloads (see remove()).
+    acquireLoader(resolvedUrl);
+
     const existing = this.findScript(resolvedUrl);
 
     if (existing === null) {
@@ -80,11 +85,12 @@ class ScriptLoaderMethod extends Observable<UnityLoaderStatus> {
   public remove = () => {
     const resolvedUrl = this.resolvedLoaderUrl();
     if (resolvedUrl === null) return;
-    const script = this.findScript(resolvedUrl);
-    if (script !== null) {
-      script.remove();
-      this.setStatus(LOAD_STATUS.Idle);
+
+    // Only physically remove the script once no other instance is using it.
+    if (releaseLoader(resolvedUrl) === 0) {
+      this.findScript(resolvedUrl)?.remove();
     }
+    this.setStatus(LOAD_STATUS.Idle);
   };
 }
 

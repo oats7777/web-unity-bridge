@@ -70,29 +70,41 @@ The `status` property reflects the current lifecycle state: `"Loading"`,
 
 ### 4. Interacting with Unity
 
-Use the provided methods to interact with the Unity instance as needed.
+Use `send()` to message Unity. It waits for nothing — calls made before Unity
+finishes loading are queued and flushed automatically once it is ready, and
+object parameters are JSON-encoded for you.
 
 ```javascript
-// Example method to start a game
-function startGame() {
-  bridgeCore.unityInstance.SendMessage('GameManager', 'Start');
-}
+// Queued if Unity is still loading, sent immediately once ready.
+bridgeCore.send('GameManager', 'Start');
+bridgeCore.send('Player', 'SetProfile', { name: 'Ada', level: 3 }); // auto JSON
 ```
+
+If you need to await readiness explicitly (e.g. before reading state), use
+`whenReady()`. It resolves when Unity is ready and rejects if loading failed or
+the bridge was unloaded first.
+
+```javascript
+await bridgeCore.whenReady();
+```
+
+The raw instance is still available as `bridgeCore.unityInstance` once loaded.
 
 ### 5. Communication from Unity to Javascript
 
-To dispatch events, the module provides a global function called `dispatchUnityWebGLEvent`. This function accepts the event name and parameters as arguments, and it will dispatch the event to the appropriate Unity context.
+Subscribe with `on()` (and `off()` to unsubscribe). Pass an event map type for
+compile-time-checked payloads.
 
-```javascript
-  bridge.addEventListener({
-    eventName: 'SetScore',
-    callback: (score) => {
-      console.log('SetScore>>', score);
-    },
-  });
+```typescript
+const bridge = new BridgeCore<{ SetScore: number }>(container, unityConfig);
+
+const onScore = (score) => console.log('SetScore>>', score);
+bridge.on('SetScore', onScore);
+bridge.off('SetScore', onScore); // same callback reference
 ```
 
-Example: Dispatching an event from a JSLib
+Dispatch an event from a JSLib. The legacy global `dispatchUnityWebGLEvent` fans
+the event out to every live instance on the page:
 
 ```javascript
 mergeInto(LibraryManager.library, {
@@ -106,10 +118,27 @@ mergeInto(LibraryManager.library, {
 });
 ```
 
+#### Targeting a single instance
+
+When several Unity instances share a page, route an event to exactly one of them
+instead of fanning out. Each bridge exposes a stable `bridgeCore.instanceId`, and
+the page-level `window.__webUnityBridge` API can dispatch by instance id or by the
+owning canvas (available in a JSLib as `Module.canvas`):
+
+```javascript
+mergeInto(LibraryManager.library, {
+  SetScore: function (score) {
+    // Routes only to the instance whose canvas this build renders into.
+    window.__webUnityBridge.dispatchByCanvas(Module.canvas, "SetScore", score);
+  },
+});
+```
+
 > Multiple `BridgeCore` instances can coexist on a single page. The global
-> `dispatchUnityWebGLEvent` is installed once and fans every event out to every
-> live instance, so creating or tearing one instance down never disables the
-> others.
+> dispatcher is installed once and every instance registers and unregisters
+> itself, so creating or tearing one instance down never disables the others. A
+> shared loader `<script>` is reference-counted and only removed once the last
+> instance using it unloads.
 
 ### 6. Tearing Down
 
