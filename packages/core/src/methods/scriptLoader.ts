@@ -17,42 +17,70 @@ class ScriptLoaderMethod extends Observable<UnityLoaderStatus> {
     this.notifyObservers(status);
   };
 
-  public load = async () => {
-    if (!this.config.loaderUrl) {
+  /**
+   * Resolves the configured loader URL against the document base so the same
+   * script is matched regardless of whether it was written as a relative or
+   * absolute URL. Returns `null` when no loader URL is configured.
+   */
+  private resolvedLoaderUrl = (): string | null => {
+    if (!this.config.loaderUrl) return null;
+    return new URL(this.config.loaderUrl, window.location.href).href;
+  };
+
+  /** Finds an existing loader script by comparing fully-resolved `src` URLs. */
+  private findScript = (resolvedUrl: string): HTMLScriptElement | null => {
+    const scripts = Array.from(window.document.querySelectorAll<HTMLScriptElement>('script[src]'));
+    return scripts.find(script => script.src === resolvedUrl) ?? null;
+  };
+
+  private handleLoad = (event: Event) => {
+    (event.currentTarget as HTMLScriptElement | null)?.setAttribute('data-status', LOAD_STATUS.Loaded);
+    this.setStatus(LOAD_STATUS.Loaded);
+  };
+
+  private handleError = (event: Event) => {
+    (event.currentTarget as HTMLScriptElement | null)?.setAttribute('data-status', LOAD_STATUS.Error);
+    this.setStatus(LOAD_STATUS.Error);
+  };
+
+  public load = () => {
+    const resolvedUrl = this.resolvedLoaderUrl();
+    if (resolvedUrl === null) {
       this.setStatus(LOAD_STATUS.Idle);
       return;
     }
 
-    let script: HTMLScriptElement | null = window.document.querySelector(`script[src="${this.config.loaderUrl}"]`);
+    const existing = this.findScript(resolvedUrl);
 
-    if (script === null) {
-      script = window.document.createElement('script');
+    if (existing === null) {
+      const script = window.document.createElement('script');
       script.type = 'text/javascript';
       script.src = this.config.loaderUrl;
       script.async = true;
       script.setAttribute('data-status', LOAD_STATUS.Loading);
+      script.addEventListener('load', this.handleLoad);
+      script.addEventListener('error', this.handleError);
       window.document.body.appendChild(script);
-
-      script.addEventListener('load', () => {
-        script?.setAttribute('data-status', LOAD_STATUS.Loaded);
-      });
-      script.addEventListener('error', () => {
-        script?.setAttribute('data-status', LOAD_STATUS.Error);
-      });
-    } else {
-      this.setStatus(
-        script.getAttribute('data-status') === LOAD_STATUS.Loaded ? LOAD_STATUS.Loaded : LOAD_STATUS.Error
-      );
+      return;
     }
 
-    const setStateFromEvent = (event: Event) =>
-      this.setStatus(event.type === 'load' ? LOAD_STATUS.Loaded : LOAD_STATUS.Error);
-    script.addEventListener('load', setStateFromEvent);
-    script.addEventListener('error', setStateFromEvent);
+    // A script for this URL already exists. Honour its real state instead of
+    // assuming failure: an in-flight script ('Loading') is awaited via events.
+    const existingStatus = existing.getAttribute('data-status');
+    if (existingStatus === LOAD_STATUS.Loaded) {
+      this.setStatus(LOAD_STATUS.Loaded);
+    } else if (existingStatus === LOAD_STATUS.Error) {
+      this.setStatus(LOAD_STATUS.Error);
+    } else {
+      existing.addEventListener('load', this.handleLoad);
+      existing.addEventListener('error', this.handleError);
+    }
   };
 
   public remove = () => {
-    const script: HTMLScriptElement | null = window.document.querySelector(`script[src="${this.config.loaderUrl}"]`);
+    const resolvedUrl = this.resolvedLoaderUrl();
+    if (resolvedUrl === null) return;
+    const script = this.findScript(resolvedUrl);
     if (script !== null) {
       script.remove();
       this.setStatus(LOAD_STATUS.Idle);

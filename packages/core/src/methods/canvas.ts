@@ -3,10 +3,10 @@ import { createCanvas, resizeCanvas } from '@/utils/canvas';
 const unityCanvasIdPrefix = 'unity-webgl-canvas';
 
 class CanvasMethod {
-  private resizeObserver;
+  private resizeObserver: ResizeObserver;
   private root: HTMLElement;
 
-  public canvas;
+  public canvas: HTMLCanvasElement;
 
   constructor(root: HTMLElement) {
     const { canvas } = createCanvas();
@@ -18,21 +18,18 @@ class CanvasMethod {
     this.root.appendChild(this.canvas);
   }
 
-  public draw = () => {
-    window.requestAnimationFrame(this.draw);
-  };
-
   private resizeCanvas = (entries: Array<ResizeObserverEntry>) => {
     const { canvas } = this;
     for (const entry of entries) {
       resizeCanvas({ entry, canvas });
     }
-    window.requestAnimationFrame(this.draw);
   };
 
   public unmount = () => {
-    this.resizeObserver.unobserve(this.root);
-    this.root.removeChild(this.canvas);
+    this.resizeObserver.disconnect();
+    if (this.canvas.parentNode === this.root) {
+      this.root.removeChild(this.canvas);
+    }
   };
 }
 

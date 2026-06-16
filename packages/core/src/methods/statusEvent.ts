@@ -1,6 +1,7 @@
 type StatusEventMap = {
   progress: number;
   loaded: void;
+  error: Error;
 };
 
 type EventCallback<T extends keyof StatusEventMap> = (args: StatusEventMap[T]) => void;

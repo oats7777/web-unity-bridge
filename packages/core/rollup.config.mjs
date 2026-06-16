@@ -13,7 +13,11 @@ const packageJson = createRequire(import.meta.url)('./package.json');
 export default () => {
   clearDir('dist');
 
-  const entrypoints = Object.values(packageJson.exports).filter(f => /^(\.\/)?src\//.test(f) && f.endsWith('.ts'));
+  // Library entry points, compiled with preserveModules so the published output
+  // mirrors the src/ module graph. The browser (IIFE) build is configured
+  // separately below. NOTE: this was previously derived from package.json
+  // `exports`, which broke once `exports` was pointed at ./dist for publishing.
+  const entrypoints = ['./src/index.ts'];
 
   return [
     libBuildOptions({
@@ -63,6 +67,8 @@ function browserBuildConfig({ inputFile, outFile, name, sourcemap }) {
           inlineSources: sourcemap || undefined,
           removeComments: true,
           declaration: false,
+          // Rollup emits JS here, so this editor/typecheck-only flag must be off.
+          allowImportingTsExtensions: false,
         },
       }),
     ],
@@ -106,6 +112,8 @@ function libBuildOptions({ entrypoints, extension, format, outDir, sourcemap }) 
           inlineSources: sourcemap || undefined,
           removeComments: !sourcemap,
           declaration: false,
+          // Rollup emits JS here, so this editor/typecheck-only flag must be off.
+          allowImportingTsExtensions: false,
         },
       }),
       alias({
