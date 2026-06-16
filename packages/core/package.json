@@ -19,7 +19,16 @@
   ],
   "scripts": {
     "build": "rollup -c",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
     "test:eslint": "eslint --ext .ts,.tsx ./src"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "happy-dom": "^15.11.0",
+    "tslib": "^2.8.1",
+    "vitest": "^2.1.8"
   },
   "files": [
     "dist",

@@ -58,7 +58,15 @@ bridgeCore.statusAddEventListener("loaded", () => {
 bridgeCore.statusAddEventListener("progress", (progress) => {
   console.log(`Loading progress: ${progress}%`);
 });
+
+// Surfaces a loader-script failure or a rejected createUnityInstance call.
+bridgeCore.statusAddEventListener("error", (error) => {
+  console.error("Unity failed to load:", error.message);
+});
 ```
+
+The `status` property reflects the current lifecycle state: `"Loading"`,
+`"Loaded"`, `"Error"`, or `"Idle"`.
 
 ### 4. Interacting with Unity
 
@@ -97,6 +105,23 @@ mergeInto(LibraryManager.library, {
   },
 });
 ```
+
+> Multiple `BridgeCore` instances can coexist on a single page. The global
+> `dispatchUnityWebGLEvent` is installed once and fans every event out to every
+> live instance, so creating or tearing one instance down never disables the
+> others.
+
+### 6. Tearing Down
+
+Call `unload()` when you are done with the instance (e.g. on route change or
+component unmount). It quits Unity and releases the canvas, listeners, and loader
+script in a safe order, and resolves once teardown is complete.
+
+```javascript
+await bridgeCore.unload();
+```
+
+> `unmount()` remains as a deprecated, non-awaitable alias of `unload()`.
 
 ## Contributing
 
